@@ -30,19 +30,22 @@ plt.rcParams.update({
 # ── Load data ──────────────────────────────────────────────────────
 print("Loading data...")
 achievements = pd.read_excel(DATASET_PATH, sheet_name='achievements')
-achievements = achievements[achievements['Year'] >= 2019].copy()  # filter pre-2019
+achievements = achievements[(achievements['Year'] >= 2019) & (achievements['Year'] <= 2025)].copy()  # study window 2019-2025
  
 profile5 = pd.read_excel('dataset.xlsx', sheet_name='Full_Profile_List_5_updated')
  
 df = profile5[profile5['StudentID'] > 0].dropna(subset=['StudentID']).copy()
  
-job_ids    = set(achievements[achievements['Type'] == 'Professional Offer']['Kean ID'].dropna())
+job_ids    = set(achievements[achievements['Type'] == 'Job Offer']['Kean ID'].dropna())   # FIXED: was 'Professional Offer' (matched nothing)
 intern_ids = set(achievements[achievements['Type'] == 'Intern']['Kean ID'].dropna())
 ro_ids     = set(achievements[achievements['Type'] == 'RO']['Kean ID'].dropna())
  
 df['has_job']    = df['StudentID'].isin(job_ids).astype(int)
 df['has_intern'] = df['StudentID'].isin(intern_ids).astype(int)
 df['has_ro']     = df['StudentID'].isin(ro_ids).astype(int)
+
+print(f"Flag sums -> job={df['has_job'].sum()}, intern={df['has_intern'].sum()}, ro={df['has_ro'].sum()}  (expected 100 / 37 / 327)")
+assert df['has_job'].sum() > 0, 'Offer flag is all zeros - check the Type label'
  
 # ── Build activity impact table (raw counts) ───────────────────────
 rows = []
