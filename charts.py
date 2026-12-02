@@ -37,11 +37,13 @@ si_nso           = pd.read_excel(DATASET_PATH, sheet_name='si_nso_data')
 profile5         = pd.read_excel('dataset.xlsx', sheet_name='Full_Profile_List_5_updated')
 profile6         = pd.read_excel(DATASET_PATH, sheet_name='Full_Profile_List_6_Graduatedst')
  
-# ── Filter achievements to 2019+ only ─────────────────────────────
-achievements = achievements_raw[achievements_raw['Year'] >= 2019].copy()
- 
-print(f"Achievements rows: {len(achievements_raw)} total -> {len(achievements)} after pre-2019 filter")
-print(f"  Removed {len(achievements_raw) - len(achievements)} records before 2019")
+# ── Filter achievements to the study window 2019-2025 ─────────────
+# (records dated before 2019 or after 2025 are excluded from ALL charts)
+achievements = achievements_raw[(achievements_raw['Year'] >= 2019) & (achievements_raw['Year'] <= 2025)].copy()
+si_nso = si_nso[(si_nso['Year'] >= 2019) & (si_nso['Year'] <= 2025)].copy()   # NEW: same window for SI/NSO
+
+print(f"Achievements rows: {len(achievements_raw)} total -> {len(achievements)} after 2019-2025 filter")
+print(f"  Removed {len(achievements_raw) - len(achievements)} records outside 2019-2025")
  
 # ── Build student-level dataframe ─────────────────────────────────
 df = profile5[profile5['StudentID'] > 0].dropna(subset=['StudentID']).copy()
@@ -58,7 +60,7 @@ df['Total_RE_EX'] = df['Num_RE'] + df['Num_EX']
 df = df.drop(columns=['ach_RE', 'ach_EX'])
  
 # Outcome flags from filtered achievements
-job_ids    = set(achievements[achievements['Type'] == 'Professional Offer']['Kean ID'].dropna())
+job_ids    = set(achievements[achievements['Type'] == 'Job Offer']['Kean ID'].dropna())   # FIXED: was 'Professional Offer' (matched nothing -> all offers were 0)
 intern_ids = set(achievements[achievements['Type'] == 'Intern']['Kean ID'].dropna())
 ro_ids     = set(achievements[achievements['Type'] == 'RO']['Kean ID'].dropna())
 grad_ids   = set(profile6['StudentID'].dropna())
@@ -71,6 +73,8 @@ df['is_hispanic'] = (df['Ethnic Descs'] == 'Hispanic/Latino').astype(int)
 df['is_female']   = (df['Gender'] == 'F').astype(int)
  
 print(f"Students in analysis: {len(df)}")
+print(f"Flag sums -> job={df['has_job'].sum()}, intern={df['has_intern'].sum()}, ro={df['has_ro'].sum()}, grad={df['graduated'].sum()}  (expected 100 / 37 / 327 / 480)")
+assert df['has_job'].sum() > 0, "Offer flag is all zeros - check the Type label"
  
 def tier(x):
     if x == 0:   return '0'
@@ -114,8 +118,8 @@ def get(key): return [stats[t][key] for t in TIER_ORDER]
  
 x = np.arange(len(TIER_ORDER))
  
-# ── Activity by year (RQ1) — capped at 2025 for chart only ────────
-ach_year = (achievements[achievements['Year'].between(2019, 2025)]
+# ── Activity by year (RQ1) ────────────────────────────────────────
+ach_year = (achievements
             .groupby(['Year', 'Type']).size().unstack(fill_value=0))
 years_rq1 = [str(y) for y in ach_year.index]
  
@@ -147,7 +151,7 @@ for col, label, color in [
     ('Ex',        'EX - Engagement',    TEAL),
     ('RO',        'RO - Research Out.', GREEN),
     ('RE',        'RE - Research Exp.', ORANGE),
-    ('Professional Offer', 'Professional Offer',          NAVY),
+    ('Job Offer', 'Professional Offer',          NAVY),   # FIXED: column key in the data is 'Job Offer'
     ('Intern',    'Internship',         GOLD),
     ('Award',     'Award',              '#c97bb2'),
 ]:
@@ -225,7 +229,7 @@ for bar, val in zip(bars1, job_r):
              f'{val}%', ha='center', fontsize=9, color=NAVY, fontweight='bold')
 ax1.set_title('Professional Offer Rate', fontsize=12, fontweight='bold', color=NAVY)
 ax1.set_ylabel('% of Students', fontsize=10)
-ax1.set_ylim(0, 80)
+ax1.set_ylim(0, 40)   # was 80; offer rates top out near 27%
 ax1.set_axisbelow(True)
 watermark(ax1)
  
@@ -235,7 +239,7 @@ for bar, val in zip(bars2, intern_r):
              f'{val}%', ha='center', fontsize=9, color=ORANGE, fontweight='bold')
 ax2.set_title('Internship Rate', fontsize=12, fontweight='bold', color=ORANGE)
 ax2.set_ylabel('% of Students', fontsize=10)
-ax2.set_ylim(0, 50)
+ax2.set_ylim(0, 40)
 ax2.set_axisbelow(True)
 watermark(ax2)
  
@@ -346,8 +350,8 @@ bars = ax1.bar(TIER_LABELS, grad_r, color=navy_shades2, edgecolor='white', width
 for bar, val in zip(bars, grad_r):
     ax1.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 0.5,
              f'{val}%', ha='center', fontsize=9, color=NAVY, fontweight='bold')
-ax1.set_title('Graduation Rate by Engagement Tier', fontsize=12, fontweight='bold', color=NAVY)
-ax1.set_ylabel('Graduation Rate %', fontsize=10)
+ax1.set_title('Share Graduated by Engagement Tier', fontsize=12, fontweight='bold', color=NAVY)
+ax1.set_ylabel('Graduated %', fontsize=10)
 ax1.set_ylim(0, 85)
 ax1.set_axisbelow(True)
 watermark(ax1)
@@ -368,7 +372,6 @@ save(fig, './RQ4_graduation_sinso.png')
 print("\nDone! All 8 charts saved.")
 print(f"\nFinal dataset summary:")
 print(f"  Total students: {len(df)}")
-print(f"  Achievement records used: {len(achievements)} (2019+ only)")
+print(f"  Achievement records used: {len(achievements)} (2019-2025)")
 for t in TIER_ORDER:
     print(f"  Tier {t}: n={stats[t]['n']}")
- 
